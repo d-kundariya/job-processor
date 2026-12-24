@@ -1,0 +1,32 @@
+groups:
+  - name: job-processor
+    rules:
+      - alert: DeadLetterQueueGrowing
+        expr: max(queue_depth{state="dead"}) > 0 and increase(jobs_processed_total{outcome="dead"}[10m]) > 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "Jobs are being dead-lettered"
+          description: "Inspect GET /v1/dlq, fix the cause, then replay with POST /v1/dlq/{id}/replay."
+
+      - alert: HighRetryRate
+        expr: |
+          sum(rate(jobs_processed_total{outcome="retry"}[5m]))
+            / clamp_min(sum(rate(jobs_processed_total[5m])), 1) > 0.25
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "More than 25% of job runs are failing and being retried"
+
+      - alert: QueueBacklog
+        expr: max(queue_depth{state="ready"}) > 1000
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "Ready queue above 1000 for 10m; scale workers"
+
+      - alert: WorkersReclaimingJobs
+        expr: sum(increase(jobs_reclaimed_total[10m])) > 0
+        labels: { severity: info }
+        annotations:
+          summary: "A worker died or stalled mid-job; its jobs were reclaimed"
